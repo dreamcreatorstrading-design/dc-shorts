@@ -1,0 +1,43 @@
+name: Daily motivation Shorts
+on:
+  schedule:
+    - cron: "9 1 * * *"   # 06:39 AM IST
+    - cron: "6 4 * * *"   # 09:36 AM IST (Tamil voiceover)
+    - cron: "9 13 * * *"  # 06:39 PM IST
+  workflow_dispatch:
+    inputs:
+      slot: {description: "slot (0639/0936/1839)", default: "0936"}
+permissions:
+  contents: write
+concurrency: shorts
+jobs:
+  short:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - run: pip install -q pillow edge-tts google-api-python-client google-auth
+      - name: Pick slot
+        run: |
+          case "${{ github.event.schedule }}" in
+            "9 1 * * *") echo "SLOT=0639" >> $GITHUB_ENV ;;
+            "6 4 * * *") echo "SLOT=0936" >> $GITHUB_ENV ;;
+            "9 13 * * *") echo "SLOT=1839" >> $GITHUB_ENV ;;
+            *) echo "SLOT=${{ inputs.slot }}" >> $GITHUB_ENV ;;
+          esac
+      - name: Make, upload, share
+        env:
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [ "$SLOT" = "0936" ]; then V=--voice; fi
+          python make_short.py --slot $SLOT $V
+      - name: Save used quotes/videos (no repeats)
+        run: |
+          git config user.name dc-shorts-bot && git config user.email bot@users.noreply.github.com
+          git add used.json && git commit -m "used: $SLOT $(date -u +%F)" && git push || true
