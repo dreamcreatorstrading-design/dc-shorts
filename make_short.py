@@ -1,7 +1,7 @@
 """Dream Creators daily motivation Short: build -> upload to YouTube -> share on Discord.
 Usage: python make_short.py --slot 0936 [--voice] [--dry-run]
 """
-import argparse, json, os, random, subprocess, textwrap, sys, glob, urllib.request, urllib.parse
+import re, argparse, json, os, random, subprocess, textwrap, sys, glob, urllib.request, urllib.parse
 from datetime import datetime, timezone, timedelta
 from PIL import Image, ImageDraw, ImageFont
 
@@ -79,8 +79,34 @@ def get_json(url, headers):
 
 
 def pick_background(state, path):
-    key = os.environ.get("PEXELS_API_KEY")
-    if key:
+    try:
+        c = stock_video(state, path)
+        if c:
+            return c
+    except Exception as e:
+        print("::warning::stock video failed, using gradient:", e)
+    return gradient_bg(path)
+
+
+def stock_video(state, path):
+    key = os.environ.get("PIXABAY_API_KEY") or os.environ.get("PEXELS_API_KEY") or ""
+    if re.fullmatch(r"\d+-[0-9a-f]+", key.strip()):  # Pixabay key (Pexels paused new keys)
+        key = key.strip()
+        for _ in range(6):
+            q = random.choice(SEARCHES)
+            url = "https://pixabay.com/api/videos/?" + urllib.parse.urlencode(
+                {"key": key, "q": q, "per_page": 50, "page": random.randint(1, 2), "safesearch": "true"})
+            hits = [h for h in get_json(url, {}).get("hits", []) if f"pb{h['id']}" not in state["videos"] and h.get("duration", 0) >= 8]
+            random.shuffle(hits)
+            for h in hits:
+                v = h["videos"].get("large") or {}
+                if (v.get("height") or 0) < 1080:
+                    v = h["videos"].get("medium") or {}
+                if v.get("url") and (v.get("height") or 0) >= 1080:
+                    urllib.request.urlretrieve(v["url"], path)
+                    state["videos"].append(f"pb{h['id']}")
+                    return f"Video by {h.get('user', 'Pixabay')} on Pixabay"
+    elif key:
         for _ in range(6):
             q = random.choice(SEARCHES)
             url = "https://api.pexels.com/videos/search?" + urllib.parse.urlencode(
@@ -94,7 +120,10 @@ def pick_background(state, path):
                     urllib.request.urlretrieve(f["link"], path)
                     state["videos"].append(v["id"])
                     return f"Video by {v['user']['name']} on Pexels"
-    # fallback: slow animated gradient (no stock footage available)
+    return ""
+
+
+def gradient_bg(path):
     hue = random.randint(0, 359)
     sh(["ffmpeg", "-y", "-f", "lavfi", "-i", f"gradients=s={W}x{H}:c0=0x0b1a2e:c1=0x1d3b5c:speed=0.008:seed={random.randint(1,9999)}",
         "-t", "20", "-vf", f"hue=h={hue}", "-pix_fmt", "yuv420p", path])
