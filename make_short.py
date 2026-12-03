@@ -15,6 +15,11 @@ SEARCHES = ["sunrise mountain", "city night aerial", "ocean waves", "forest fog"
             "office city lights", "waterfall", "desert dunes", "eagle flying", "lighthouse sea"]
 
 
+def font_path(name):
+    p = os.path.join(ROOT, "fonts", name)
+    return p if os.path.exists(p) else os.path.join(ROOT, name)
+
+
 def sh(cmd):
     print("+", " ".join(cmd)[:200]); subprocess.run(cmd, check=True)
 
@@ -84,9 +89,9 @@ def make_voice(text, path):
 
 def draw_card(q, path):
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
-    ta = ImageFont.truetype(os.path.join(ROOT, "fonts", "NotoSansTamil-Bold.ttf"), 64)
-    en = ImageFont.truetype(os.path.join(ROOT, "fonts", "NotoSans-Bold.ttf"), 54)
-    small = ImageFont.truetype(os.path.join(ROOT, "fonts", "NotoSans-Bold.ttf"), 40)
+    ta = ImageFont.truetype(font_path("NotoSansTamil-Bold.ttf"), 64)
+    en = ImageFont.truetype(font_path("NotoSans-Bold.ttf"), 54)
+    small = ImageFont.truetype(font_path("NotoSans-Bold.ttf"), 40)
     ta_lines = textwrap.wrap(q["ta"], 20); en_lines = textwrap.wrap(q["en"], 26)
     blocks = [(l, ta, (255, 214, 90)) for l in ta_lines] + [("", en, None)] + [(l, en, (255, 255, 255)) for l in en_lines]
     lh = lambda f: f.size + 34
