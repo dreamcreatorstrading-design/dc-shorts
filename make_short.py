@@ -30,12 +30,46 @@ def load_state():
     return {"quotes": [], "videos": [], "music": [], "log": []}
 
 
+def ai_quote(state):
+    """Fresh Tamil+English trader-mindset quote from free AI (Gemini free tier, else Pollinations)."""
+    recent = [t for t in state.get("texts", [])][-60:]
+    topic = random.choice(["patience", "discipline", "risk management", "handling losses", "consistency", "emotional control",
+                           "self belief", "process over profit", "learning from mistakes", "focus", "hard work", "waiting for the setup",
+                           "confidence", "humility", "long-term vision", "journaling", "rest and health", "not overtrading"])
+    prompt = (f"Write ONE short, original, positive trader-mindset motivation quote about {topic} for a Tamil forex trading channel. "
+              "No currency pair names, no financial advice, max 14 English words. Also give a natural, simple spoken Tamil version "
+              "(Tamil script, everyday words a trader would use, English trading words like டிரேட்/ஸ்டாப் லாஸ் allowed). "
+              f"Do not repeat or paraphrase any of these: {json.dumps(recent, ensure_ascii=False)}. "
+              'Reply ONLY with JSON: {"en": "...", "ta": "..."}')
+    outs = []
+    key = os.environ.get("GEMINI_API_KEY")
+    try:
+        if key:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}"
+            body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 1.1, "responseMimeType": "application/json"}}
+            r = json.load(urllib.request.urlopen(urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"}), timeout=60))
+            outs.append(r["candidates"][0]["content"]["parts"][0]["text"])
+        else:
+            outs.append(urllib.request.urlopen("https://text.pollinations.ai/" + urllib.parse.quote(prompt) + "?json=true&seed=" + str(random.randint(1, 10**9)), timeout=90).read().decode())
+        txt = outs[0].strip().strip("`").removeprefix("json").strip()
+        q = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+        if q.get("en") and q.get("ta") and q["en"] not in recent:
+            return q
+    except Exception as e:
+        print("AI quote failed, using list:", e)
+    return None
+
+
 def pick_quote(state):
+    q = ai_quote(state)
+    if q:
+        state.setdefault("texts", []).append(q["en"])
+        return q, 999
     quotes = json.load(open(os.path.join(ROOT, "quotes.json")))
     free = [i for i in range(len(quotes)) if i not in state["quotes"]]
     if not free:
         sys.exit("ALL QUOTES USED - add new quotes to quotes.json")
-    i = random.choice(free); state["quotes"].append(i)
+    i = random.choice(free); state["quotes"].append(i); state.setdefault("texts", []).append(quotes[i]["en"])
     return quotes[i], len(free) - 1
 
 
