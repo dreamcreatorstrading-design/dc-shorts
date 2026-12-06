@@ -56,8 +56,8 @@ def uploads_id(y):
     return y.channels().list(part="contentDetails", mine=True).execute()["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
 
 
-def scan_channel(y, pages=15):
-    """Return (all titles, latest scheduled publishAt as aware dt or None)."""
+def scan_channel(y, pages=40):
+    """Return (all titles, set of occupied scheduled slots {iso: videoId})."""
     pl, tok, titles, ids = uploads_id(y), None, [], []
     for _ in range(pages):
         r = y.playlistItems().list(part="snippet", playlistId=pl, maxResults=50, pageToken=tok).execute()
@@ -66,14 +66,21 @@ def scan_channel(y, pages=15):
         tok = r.get("nextPageToken")
         if not tok:
             break
-    latest = None
-    for i in range(0, min(len(ids), 150), 50):
+    occupied = {}
+    for i in range(0, len(ids), 50):
         for v in y.videos().list(part="status", id=",".join(ids[i:i + 50])).execute()["items"]:
             p = v["status"].get("publishAt")
-            if p:
-                d = datetime.fromisoformat(p.replace("Z", "+00:00"))
-                latest = d if latest is None or d > latest else latest
-    return titles, latest
+            if p and v["status"].get("privacyStatus") == "private":
+                d = datetime.fromisoformat(p.replace("Z", "+00:00")).astimezone(IST)
+                occupied.setdefault(d.strftime("%Y-%m-%dT%H:%M"), []).append(v["id"])
+    return titles, occupied
+
+
+def free_slot(after, occupied):
+    s = next_slot(after)
+    while s.strftime("%Y-%m-%dT%H:%M") in occupied:
+        s = next_slot(s)
+    return s
 
 
 def next_slot(after):
@@ -257,22 +264,37 @@ def upload(y, path, q, when):
     body = {"snippet": {"title": title, "description": desc, "categoryId": "22",
                         "tags": ["tamil motivation", "trader mindset", "motivation", "dream creators", "shorts"],
                         "defaultLanguage": "en", "defaultAudioLanguage": "ta"},
-            "status": {"privacyStatus": "private", "publishAt": when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "status": {"privacyStatus": "private", "publishAt": iso(when),
                        "selfDeclaredMadeForKids": False}}
     return y.videos().insert(part="snippet,status", body=body,
                              media_body=MediaFileUpload(path, chunksize=-1, resumable=True)).execute()["id"], title
 
 
+def iso(d):
+    return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def make(n, dry=False):
     st = load_state()
     y = None if dry else yt()
-    titles, latest = (st["titles"], None) if dry else scan_channel(y)
+    titles, occ = (st["titles"], {}) if dry else scan_channel(y)
     known = list(dict.fromkeys(titles + st["titles"]))
-    last = max([d for d in [latest] + [datetime.fromisoformat(i["at"]) for i in st["items"]] if d] or [datetime.now(IST)])
-    last = max(last, datetime.now(IST) + timedelta(minutes=30))
+    now = datetime.now(IST)
+    # fix-up: move any of our pending Shorts that share a slot with another video
+    for it in st["items"]:
+        d = datetime.fromisoformat(it["at"]); key = d.strftime("%Y-%m-%dT%H:%M")
+        if d > now and len(occ.get(key, [])) > 1 and not dry:
+            occ[key].remove(it["video"])
+            ns = free_slot(now + timedelta(minutes=30), occ)
+            y.videos().update(part="status", body={"id": it["video"], "status": {"privacyStatus": "private",
+                              "publishAt": iso(ns), "selfDeclaredMadeForKids": False}}).execute()
+            print("MOVED", it["video"], key, "->", ns.isoformat()); it["at"] = ns.isoformat()
+            occ.setdefault(ns.strftime("%Y-%m-%dT%H:%M"), []).append(it["video"])
+    save_state(st)
+    last = now + timedelta(minutes=30)
     for k in range(n):
-        slot = next_slot(last)
-        if slot > datetime.now(IST) + timedelta(days=MAX_AHEAD_DAYS):
+        slot = free_slot(last, occ)
+        if slot > now + timedelta(days=MAX_AHEAD_DAYS):
             print("Schedule full for", MAX_AHEAD_DAYS, "days"); break
         q = ai_content([re.sub(r" [^\w\s]* ?\|.*$", "", t) for t in known])
         bg = os.path.join(OUT, "bg.mp4")
@@ -283,6 +305,7 @@ def make(n, dry=False):
         if dry:
             print("DRY", slot, meta(q)[0]); last = slot; continue
         vid, title = upload(y, out, q, slot)
+        occ.setdefault(slot.strftime("%Y-%m-%dT%H:%M"), []).append(vid)
         st["items"].append({"at": slot.isoformat(), "video": vid, "title": title, "en": q["line1"] + " " + q["line2"], "ta": q["ta"]})
         st["titles"].append(q["title"]); known.append(q["title"]); last = slot
         save_state(st)
