@@ -15,7 +15,8 @@ SLOTS = [(9, 36), (15, 33), (18, 39)]
 W, H = 1080, 1920
 GOLD, WHITE, GREY = (232, 184, 74), (245, 245, 245), (150, 150, 150)
 CARD = (90, 560, 990, 1360)  # x0,y0,x1,y1
-MAX_AHEAD_DAYS = 90
+MAX_AHEAD_DAYS = 120
+OLD_SCHEDULE_UNTIL = (2026, 12, 22, 18, 39)  # old Shorts already scheduled up to here (IST)
 VIDEO_TOPICS = ["ocean", "sunrise", "sunset", "mountain", "forest", "city", "clouds", "road", "rain", "sky",
                 "waterfall", "desert", "river", "snow", "lake", "beach", "night", "nature", "running", "sport"]
 FOOTER = ("Follow Dream Creators for daily motivation & trader mindset 🔥\n"
@@ -280,6 +281,14 @@ def make(n, dry=False):
     titles, occ = (st["titles"], {}) if dry else scan_channel(y)
     known = list(dict.fromkeys(titles + st["titles"]))
     now = datetime.now(IST)
+    floor = datetime(*OLD_SCHEDULE_UNTIL, tzinfo=IST)
+    t = next_slot(now)
+    while t <= floor:
+        occ.setdefault(t.strftime("%Y-%m-%dT%H:%M"), []).append("old"); t = next_slot(t)
+    for it in st["items"]:
+        k = datetime.fromisoformat(it["at"]).strftime("%Y-%m-%dT%H:%M")
+        if it["video"] not in occ.get(k, []):
+            occ.setdefault(k, []).append(it["video"])
     # fix-up: move any of our pending Shorts that share a slot with another video
     for it in st["items"]:
         d = datetime.fromisoformat(it["at"]); key = d.strftime("%Y-%m-%dT%H:%M")
