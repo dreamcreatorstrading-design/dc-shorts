@@ -1,0 +1,44 @@
+name: Schedule Shorts (old style)
+on:
+  schedule:
+    - cron: "30 20 * * *"   # 02:00 AM IST - make & schedule 5 Shorts ahead
+    - cron: "8 4 * * *"     # 09:38 AM IST - share new Short to Discord
+    - cron: "5 10 * * *"    # 03:35 PM IST - share new Short to Discord
+    - cron: "11 13 * * *"   # 06:41 PM IST - share new Short to Discord
+  workflow_dispatch:
+    inputs:
+      mode: {description: "make or discord", default: "make"}
+      count: {description: "how many Shorts to make", default: "5"}
+permissions:
+  contents: write
+concurrency: shorts
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Pick mode
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "MODE=${{ inputs.mode }}" >> $GITHUB_ENV; echo "COUNT=${{ inputs.count }}" >> $GITHUB_ENV;
+          elif [ "${{ github.event.schedule }}" = "30 20 * * *" ]; then echo "MODE=make" >> $GITHUB_ENV; echo "COUNT=5" >> $GITHUB_ENV;
+          else echo "MODE=discord" >> $GITHUB_ENV; fi
+      - if: env.MODE == 'make'
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - run: pip install -q pillow google-api-python-client google-auth
+      - name: Run
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ "$MODE" = "make" ]; then python scheduler.py make $COUNT; else python scheduler.py discord; fi
+      - name: Save state
+        if: always()
+        run: |
+          git config user.name dc-shorts-bot && git config user.email bot@users.noreply.github.com
+          git add sched.json 2>/dev/null && git commit -m "state: $MODE $(date -u +%F)" && git pull --rebase && git push || true
