@@ -384,6 +384,27 @@ def cleanup(apply=False):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "delete":
+        y = yt(); st = load_state()
+        for vid in [x for x in sys.argv[2].replace(",", " ").split() if x]:
+            try:
+                y.videos().delete(id=vid).execute(); print("DELETED", vid)
+            except Exception as e:
+                print("FAILED", vid, e)
+            st["items"] = [i for i in st["items"] if i["video"] != vid]
+        save_state(st); sys.exit()
+    if sys.argv[1] == "cleanup" and os.path.exists(os.path.join(ROOT, "delete_ids.txt")):
+        ids = open(os.path.join(ROOT, "delete_ids.txt")).read().split()
+        st = load_state(); done = set(st.get("deleted", []))
+        y = yt()
+        for vid in [i for i in ids if i not in done]:
+            try:
+                y.videos().delete(id=vid).execute(); print("DELETED", vid)
+            except Exception as e:
+                print("FAILED", vid, e)
+            st.setdefault("deleted", []).append(vid)
+            st["items"] = [i for i in st["items"] if i["video"] != vid]
+        save_state(st); sys.exit()
     if sys.argv[1] == "cleanup":
         cleanup(apply="--apply" in sys.argv); sys.exit()
     if sys.argv[1] == "make":
