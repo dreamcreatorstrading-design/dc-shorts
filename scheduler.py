@@ -373,8 +373,10 @@ def cleanup(apply=False):
     for f in found:
         print(("LETTERS " if f[0] >= 0.80 else "keep    ") + f"{f[0]:.2f} {f[1]} {f[2][:16]} {f[3]} {f[4]}")
     print(f"TOTAL letters={len(letters)} keep={len(found) - len(letters)}")
+    st = load_state()
+    st["cleanup_report"] = [[round(f[0], 2), f[1], f[2][:16], f[3], f[4]] for f in found]
+    save_state(st)
     if apply:
-        st = load_state()
         for f in letters:
             y.videos().delete(id=f[1]).execute(); print("DELETED", f[1])
             st["items"] = [i for i in st["items"] if i["video"] != f[1]]
