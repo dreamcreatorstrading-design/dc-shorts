@@ -17,8 +17,9 @@ GOLD, WHITE, GREY = (232, 184, 74), (245, 245, 245), (150, 150, 150)
 CARD = (90, 560, 990, 1360)  # x0,y0,x1,y1
 MAX_AHEAD_DAYS = 120
 OLD_SCHEDULE_UNTIL = (2026, 12, 22, 18, 39)  # old Shorts already scheduled up to here (IST)
-VIDEO_TOPICS = ["ocean", "sunrise", "sunset", "mountain", "forest", "city", "clouds", "road", "rain", "sky",
-                "waterfall", "desert", "river", "snow", "lake", "beach", "night", "nature", "running", "sport"]
+VIDEO_TOPICS = ["boxing", "workout", "gym", "running", "athlete", "fitness", "training", "sport", "martial-arts",
+                "climbing", "man", "woman", "people", "business", "basketball", "football", "swimming", "cycling",
+                "hiking", "yoga", "dance", "success", "lifestyle", "city"]
 FOOTER = ("Follow Dream Creators for daily motivation & trader mindset 🔥\n"
           "📲 Learn trading in Tamil – WhatsApp: 9842407109\n🔗 https://linktr.ee/dreamcreatorstrading")
 TAGS = {"motivation": "#shorts #motivation #tamilmotivation #mindset #selfimprovement #success #dreamcreators",
@@ -339,7 +340,50 @@ def discord():
     save_state(st)
 
 
+def cleanup(apply=False):
+    """Find black-background 'letters' Shorts (scheduled or published in last 30 days) and delete them."""
+    import io
+    y = yt(); since = datetime.now(timezone.utc) - timedelta(days=30)
+    ids, tok = [], None
+    for _ in range(6):
+        r = y.search().list(part="id", forMine=True, type="video", maxResults=50, order="date", pageToken=tok).execute()
+        ids += [i["id"]["videoId"] for i in r["items"]]; tok = r.get("nextPageToken")
+        if not tok:
+            break
+    found = []
+    for i in range(0, len(ids), 50):
+        for v in y.videos().list(part="snippet,status,contentDetails", id=",".join(ids[i:i + 50])).execute()["items"]:
+            sn, stt = v["snippet"], v["status"]
+            when = stt.get("publishAt") or sn["publishedAt"]
+            if "#shorts" not in sn["title"].lower() or datetime.fromisoformat(when.replace("Z", "+00:00")) < since:
+                continue
+            th = sn["thumbnails"].get("medium") or sn["thumbnails"]["default"]
+            try:
+                im = Image.open(io.BytesIO(urllib.request.urlopen(th["url"], timeout=30).read())).convert("L")
+            except Exception as e:
+                print("thumb fail", v["id"], e); continue
+            w, h = im.size
+            # frame is 9:16 inside a 16:9 thumb -> take the centre strip, check top 20% and bottom 12%
+            x0, x1 = int(w * 0.40), int(w * 0.60)
+            band = list(im.crop((x0, 0, x1, int(h * 0.20))).getdata()) + list(im.crop((x0, int(h * 0.88), x1, h)).getdata())
+            dark = sum(1 for p in band if p < 25) / len(band)
+            found.append((dark, v["id"], when, stt["privacyStatus"], sn["title"][:70]))
+    found.sort(reverse=True)
+    letters = [f for f in found if f[0] >= 0.80]
+    for f in found:
+        print(("LETTERS " if f[0] >= 0.80 else "keep    ") + f"{f[0]:.2f} {f[1]} {f[2][:16]} {f[3]} {f[4]}")
+    print(f"TOTAL letters={len(letters)} keep={len(found) - len(letters)}")
+    if apply:
+        st = load_state()
+        for f in letters:
+            y.videos().delete(id=f[1]).execute(); print("DELETED", f[1])
+            st["items"] = [i for i in st["items"] if i["video"] != f[1]]
+        save_state(st)
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "cleanup":
+        cleanup(apply="--apply" in sys.argv); sys.exit()
     if sys.argv[1] == "make":
         make(int(sys.argv[2]) if len(sys.argv) > 2 else 5, dry="--dry" in sys.argv)
     else:
