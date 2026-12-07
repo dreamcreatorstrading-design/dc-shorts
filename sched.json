@@ -1,20 +1,5 @@
 {
- "items": [
-  {
-   "at": "2026-12-23T09:36:00+05:30",
-   "video": "qEcSv_OK38k",
-   "title": "Trust Yourself, Rise Again (5 Lessons) 🌱 | Tamil Motivation #shorts",
-   "en": "Beliefs That Build Courage: 1. Trust your strength 2. Begin before ready 3. Learn from setbacks 4. Keep your promise 5. Rise again",
-   "ta": "உன்னை நம்பு… உயர்ந்து செல்."
-  },
-  {
-   "at": "2026-12-23T15:33:00+05:30",
-   "video": "fZFf8DP7UfY",
-   "title": "Rise Beyond the Fall 🔥 | Tamil Motivation #shorts",
-   "en": "Failure may knock you down. Your comeback writes the ending.",
-   "ta": "வீழ்ச்சி முடிவல்ல… மீண்டெழுதலே முடிவு."
-  }
- ],
+ "items": [],
  "videos": [
   "mk46384",
   "mk48004"
@@ -1290,5 +1275,12 @@
    "public",
    "விழுந்தாலும் மீண்டும் எழு 🦅 | Never Give Up | Tamil Motivation #shorts"
   ]
+ ],
+ "deleted": [
+  "LDIKenpxSYA",
+  "RaOR2EekY_8",
+  "7Vw8lhyoOGU",
+  "qEcSv_OK38k",
+  "fZFf8DP7UfY"
  ]
 }
