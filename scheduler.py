@@ -152,7 +152,10 @@ def mixkit_video(state, path):
         random.shuffle(ids)
         for i in ids:
             try:
-                urllib.request.urlretrieve(f"https://assets.mixkit.co/videos/{i}/{i}-720.mp4", path)
+                try:
+                    urllib.request.urlretrieve(f"https://assets.mixkit.co/videos/{i}/{i}-1080.mp4", path)
+                except Exception:
+                    urllib.request.urlretrieve(f"https://assets.mixkit.co/videos/{i}/{i}-720.mp4", path)
                 if os.path.getsize(path) > 200_000:
                     state["videos"].append(f"mk{i}")
                     return True
@@ -182,73 +185,62 @@ def wrap_words(draw, words, font, maxw):
     return lines
 
 
-def text_layer(text, highlight, path, size=58, top=200, bottom=520, gold_all=False):
+YEL = (255, 204, 0)
+
+
+def overlay_layer(q, path):
+    """Full-screen style: bold quote centered, yellow highlight, Tamil below, brand at bottom."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
-    reg, bold = F("NotoSerif-Regular.ttf", size), F("NotoSerif-Bold.ttf", size)
-    hl = set(re.sub(r"[^\w' ]", "", highlight.lower()).split())
-    paras = text.split("\n")
-    rows = []
-    for p in paras:
-        words = [(w, gold_all or re.sub(r"[^\w']", "", w.lower()) in hl) for w in p.split()]
-        rows += wrap_words(d, words, bold, 860)
-    lh = int(size * 1.35)
-    while len(rows) * lh > bottom - top and size > 34:  # shrink if too tall
-        return text_layer(text, highlight, path, size - 4, top, bottom, gold_all)
-    y = top + ((bottom - top) - len(rows) * lh) // 2
+    if q["kind"] == "lessons":
+        en = q["line1"] + "\n" + re.sub(r" (?=\d\.)", "\n", q["line2"])
+        hl = set(re.sub(r"[^\w' ]", "", q["line1"].lower()).split())
+    else:
+        en = q["line1"] + " " + q["line2"]
+        hl = set(re.sub(r"[^\w' ]", "", q.get("highlight", "").lower()).split())
+    size = 76
+    while True:
+        f = F("NotoSans-Bold.ttf", size)
+        rows = []
+        for p in en.split("\n"):
+            rows += wrap_words(d, [(w, re.sub(r"[^\w']", "", w.lower()) in hl) for w in p.split()], f, 900)
+        lh = int(size * 1.25)
+        if len(rows) * lh < 700 or size <= 44:
+            break
+        size -= 4
+    tf = F("NotoSansTamil-Bold.ttf", max(36, size - 30))
+    ta_rows = textwrap.wrap(q["ta"], 30)[:3]
+    tlh = int(tf.size * 1.5)
+    total = len(rows) * lh + 30 + len(ta_rows) * tlh
+    y = (H - total) // 2 - 60
     for row in rows:
-        widths = [d.textlength(w + " ", font=bold if g else reg) for w, g in row]
-        x = (W - sum(widths)) / 2
+        widths = [d.textlength(w + " ", font=f) for w, _ in row]
+        x = (W - sum(widths) + d.textlength(" ", font=f)) / 2
         for (w, g), wd in zip(row, widths):
-            d.text((x, y), w, font=bold if g else reg, fill=GOLD if g else WHITE)
+            d.text((x, y), w, font=f, fill=YEL if g else WHITE, stroke_width=4, stroke_fill=(0, 0, 0, 220))
             x += wd
         y += lh
-    img.save(path)
-
-
-def static_layer(ta, path):
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
-    tf = F("NotoSansTamil-Regular.ttf", 38)
-    y = CARD[3] + 40
-    for line in textwrap.wrap(ta, 34)[:3]:
-        d.text(((W - d.textlength(line, font=tf)) / 2, y), line, font=tf, fill=WHITE); y += 58
-    d.line([(W / 2 - 40, 1690), (W / 2 + 40, 1690)], fill=GOLD, width=3)
+    y += 30
+    for line in ta_rows:
+        d.text(((W - d.textlength(line, font=tf)) / 2, y), line, font=tf, fill=WHITE, stroke_width=3, stroke_fill=(0, 0, 0, 220))
+        y += tlh
     bf = F("NotoSerif-Bold.ttf", 34); name = "D R E A M   C R E A T O R S"
-    d.text(((W - d.textlength(name, font=bf)) / 2, 1712), name, font=bf, fill=WHITE)
+    d.text(((W - d.textlength(name, font=bf)) / 2, 1700), name, font=bf, fill=WHITE, stroke_width=2, stroke_fill=(0, 0, 0))
     hf = F("NotoSans-Regular.ttf", 24); hd = "@dreamcreators3827"
-    d.text(((W - d.textlength(hd, font=hf)) / 2, 1766), hd, font=hf, fill=GREY)
+    d.text(((W - d.textlength(hd, font=hf)) / 2, 1752), hd, font=hf, fill=(220, 220, 220), stroke_width=1, stroke_fill=(0, 0, 0))
     img.save(path)
-    m = Image.new("L", (CARD[2] - CARD[0], CARD[3] - CARD[1]), 0)
-    ImageDraw.Draw(m).rounded_rectangle((0, 0, m.width - 1, m.height - 1), 36, fill=255)
-    m.save(os.path.join(OUT, "mask.png"))
 
 
 def render(q, bg, out):
-    dur, sw = 11.0, 4.5
-    if q["kind"] == "lessons":
-        a_txt, b_txt = q["line1"], q["line2"].replace(" 2.", "\n2.").replace(" 3.", "\n3.").replace(" 4.", "\n4.").replace(" 5.", "\n5.")
-        text_layer(a_txt, "", os.path.join(OUT, "A.png"), 62, gold_all=True)
-        text_layer(q["line1"] + "\n" + b_txt, q["line1"], os.path.join(OUT, "B.png"), 40, 120, 540)
-        dur = 14.0
-    else:
-        text_layer(q["line1"], "", os.path.join(OUT, "A.png"))
-        text_layer(q["line2"], q.get("highlight", ""), os.path.join(OUT, "B.png"))
-    static_layer(q["ta"], os.path.join(OUT, "S.png"))
+    dur = 14.0 if q["kind"] == "lessons" else 11.0
+    overlay_layer(q, os.path.join(OUT, "T.png"))
     music(os.path.join(OUT, "m.m4a"), dur)
-    cw, ch = CARD[2] - CARD[0], CARD[3] - CARD[1]
-    fc = (f"color=c=black:s={W}x{H}:r=30:d={dur}[base];"
-          f"[0:v]scale={cw}:{ch}:force_original_aspect_ratio=increase,crop={cw}:{ch},fps=30,"
-          f"scale=iw*1.06:-1,crop={cw}:{ch}:(iw-{cw})/2+20*sin(t/3):(ih-{ch})/2,eq=saturation=1.05,format=rgba[vid];"
-          f"[1:v]format=gray,scale={cw}:{ch}[mask];[vid][mask]alphamerge[card];"
-          f"[base][card]overlay={CARD[0]}:{CARD[1]}[b1];"
-          f"[2:v]format=rgba,fade=in:st=0.2:d=0.6:alpha=1,fade=out:st={sw-0.4}:d=0.4:alpha=1[ta];"
-          f"[3:v]format=rgba,fade=in:st={sw}:d=0.6:alpha=1[tb];"
-          f"[b1][ta]overlay=0:0[b2];[b2][tb]overlay=0:0[b3];[b3][4:v]overlay=0:0,"
-          f"fade=out:st={dur-0.6}:d=0.6,format=yuv420p[v]")
-    sh(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", bg,
-        "-loop", "1", "-i", os.path.join(OUT, "mask.png"), "-loop", "1", "-i", os.path.join(OUT, "A.png"),
-        "-loop", "1", "-i", os.path.join(OUT, "B.png"), "-loop", "1", "-i", os.path.join(OUT, "S.png"),
-        "-i", os.path.join(OUT, "m.m4a"), "-filter_complex", fc, "-map", "[v]", "-map", "5:a", "-t", str(dur),
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out])
+    fc = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps=30,"
+          f"zoompan=z='min(zoom+0.0005,1.10)':d=1:s={W}x{H}:fps=30,eq=brightness=-0.10:saturation=1.08[bg];"
+          f"[1:v]format=rgba,fade=in:st=0.3:d=0.7:alpha=1[t];[bg][t]overlay=0:0,"
+          f"fade=in:d=0.4,fade=out:st={dur-0.6}:d=0.6,format=yuv420p[v]")
+    sh(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", bg, "-loop", "1", "-i", os.path.join(OUT, "T.png"),
+        "-i", os.path.join(OUT, "m.m4a"), "-filter_complex", fc, "-map", "[v]", "-map", "2:a", "-t", str(dur),
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out])
 
 
 def meta(q):
