@@ -11,10 +11,10 @@ YEL, WHITE = (255, 204, 0), (255, 255, 255)
 
 # Story: struggle -> grind -> pain -> victory. (topics, english, highlight, tamil, seconds)
 SCENES = [
-    (["running", "jogging"], "Nobody sees the 5 AM grind.", "5 AM grind", "யாரும் பார்க்காத அதிகாலை உழைப்பு…", 7.0),
+    (["running", "athlete"], "Nobody sees the 5 AM grind.", "5 AM grind", "யாரும் பார்க்காத அதிகாலை உழைப்பு…", 7.0),
     (["gym", "workout", "training"], "Every rep is a vote for who you are becoming.", "who you are becoming", "ஒவ்வொரு முயற்சியும் உன் எதிர்காலத்துக்கான ஓட்டு.", 7.5),
     (["boxing", "martial-arts", "fighter"], "It hurts? That's where growth begins.", "growth begins", "வலிக்குதா? அங்கதான் வளர்ச்சி ஆரம்பம்.", 7.5),
-    (["athlete", "celebration", "success"], "Don't stop. Your day is coming.", "Your day is coming", "நிறுத்தாதே. உன் நாள் வரும்.", 8.0),
+    (["athlete", "sport", "success"], "Don't stop. Your day is coming.", "Your day is coming", "நிறுத்தாதே. உன் நாள் வரும்.", 8.0),
 ]
 
 
@@ -46,6 +46,8 @@ def clip(topics, path, used):
                         used.add(i); print("clip", t, i, q); return
                 except Exception:
                     pass
+    if topics != ["running", "workout", "athlete", "fitness"]:
+        return clip(["running", "workout", "athlete", "fitness"], path, used)
     raise SystemExit("no clip for " + str(topics))
 
 
